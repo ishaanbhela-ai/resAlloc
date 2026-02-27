@@ -1,0 +1,222 @@
+require 'rails_helper'
+
+RSpec.describe BookingServices, type: :model do
+  let(:user) { create(:user) }
+  let(:admin) { create(:user, :admin) }
+  let(:resource) { create(:resource) }
+  let(:service) { BookingServices.new }
+
+  describe '#create_booking' do
+    let(:start_time) { 1.day.from_now.change(hour: 10, min: 0, sec: 0) }
+    let(:end_time) { 1.day.from_now.change(hour: 12, min: 0, sec: 0) }
+
+    let(:valid_params) do
+      {
+        resource_id: resource.id,
+        start_time: start_time.iso8601,
+        end_time: end_time.iso8601,
+        purpose: "Team meeting"
+      }
+    end
+
+    context 'when all conditions are met' do
+      it 'successfully creates a pending booking' do
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to change(Booking, :count).by(1)
+
+        booking = Booking.last
+        expect(booking.status).to eq("Pending")
+        expect(booking.user).to eq(user)
+        expect(booking.resource).to eq(resource)
+      end
+    end
+
+    context 'when time validations fail' do
+      it 'raises an error if booking is in the past' do
+        valid_params[:start_time] = 1.minute.ago.iso8601
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /cannot be in the past/)
+      end
+
+      it 'raises an error if booking is not strictly on the hour' do
+        valid_params[:start_time] = 1.day.from_now.change(hour: 10, min: 30, sec: 0).iso8601
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /on the top of the hour/)
+      end
+
+      it 'raises an error if booking duration is not a multiple of 1 hour' do
+        valid_params[:end_time] = 1.day.from_now.change(hour: 11, min: 15, sec: 0).iso8601
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /multiples of 1 hour/)
+      end
+
+      it 'raises an error if booking is outside 9 AM to 5 PM window' do
+        # Testing a booking at 8 AM
+        valid_params[:start_time] = 1.day.from_now.change(hour: 8, min: 0, sec: 0).iso8601
+        valid_params[:end_time] = 1.day.from_now.change(hour: 9, min: 0, sec: 0).iso8601
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /between 9am and 5pm/)
+      end
+    end
+
+    context 'when resource validations fail' do
+      it 'raises an error if the resource is inactive' do
+        resource.update!(is_active: false)
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::UnprocessableEntityError, /is not active/)
+      end
+
+      it 'raises a conflict error if there is an overlapping APPROVED booking' do
+        # Create an already approved booking at the exact same time
+        create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Approved")
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::ConflictError, /already booked/)
+      end
+
+      it 'ALLOWS creation if there is an overlapping PENDING booking' do
+        # Create an overlapping booking that is only pending
+        create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Pending")
+
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to change(Booking, :count).by(1)
+      end
+    end
+  end
+
+  describe '#approve_or_reject_booking' do
+    let(:admin_user) { create(:user, :admin) }
+    let(:start_time) { 1.day.from_now.change(hour: 10, min: 0, sec: 0) }
+    let(:end_time) { 1.day.from_now.change(hour: 11, min: 0, sec: 0) }
+
+    let!(:target_booking) { create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Pending") }
+
+    context 'when approving' do
+      it 'successfully changes status to Approved' do
+        service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Approved")
+        expect(target_booking.reload.status).to eq("Approved")
+      end
+
+      it 'auto-rejects other pending bookings for the same time slot' do
+        # Create two overlapping pending bookings
+        overlapping1 = create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Pending")
+        overlapping2 = create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Pending")
+
+        # Create a completely unrelated booking (should not be touched)
+        unrelated = create(:booking, resource: resource, start_time: start_time + 5.hours, end_time: end_time + 5.hours, status: "Pending")
+
+        expect {
+          service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Approved")
+        }.to change(Booking, :count).by(-2) # The 2 overlapping ones are deleted!
+
+        expect(target_booking.reload.status).to eq("Approved")
+        expect(Booking.exists?(overlapping1.id)).to be false
+        expect(Booking.exists?(overlapping2.id)).to be false
+        expect(Booking.exists?(unrelated.id)).to be true
+
+        # Verify they were moved to Audit
+        audit1 = Audit.find_by(original_booking_id: overlapping1.id)
+        expect(audit1.status).to eq("Rejected")
+        expect(audit1.rejection_reason).to match(/Auto-rejected/)
+      end
+
+      it 'raises a ConflictError if another approved booking already exists' do
+        # Another admin already approved a different booking for this slot
+        create(:booking, resource: resource, start_time: start_time, end_time: end_time, status: "Approved")
+
+        expect {
+          service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Approved")
+        }.to raise_error(ApiErrors::ConflictError, /already has an approved booking/)
+      end
+    end
+
+    context 'when rejecting' do
+      it 'raises an error if no rejection reason is provided' do
+        expect {
+          service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Rejected")
+        }.to raise_error(ApiErrors::BadRequestError, /reason is required/)
+      end
+
+      it 'deletes the booking and moves it to Audit' do
+        expect {
+          service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Rejected", rejection_reason: "Room unavailable")
+        }.to change(Booking, :count).by(-1)
+
+        expect(Booking.exists?(target_booking.id)).to be false
+
+        audit = Audit.find_by(original_booking_id: target_booking.id)
+        expect(audit.status).to eq("Rejected")
+        expect(audit.rejection_reason).to eq("Room unavailable")
+      end
+    end
+  end
+
+  describe '#list_user_active_bookings' do
+    it 'raises BadRequestError if an invalid status filter is passed' do
+      expect {
+        service.list_user_active_bookings(current_user: user, params: { status: "InvalidStatus" })
+      }.to raise_error(ApiErrors::BadRequestError, /Invalid active booking status filter/)
+    end
+
+    it 'allows valid statuses like Pending and Approved' do
+      expect { service.list_user_active_bookings(current_user: user, params: { status: "Pending" }) }.not_to raise_error
+      expect { service.list_user_active_bookings(current_user: user, params: { status: "Approved" }) }.not_to raise_error
+    end
+  end
+
+  describe '#list_user_history_bookings' do
+    it 'raises BadRequestError if an invalid historical status filter is passed' do
+      expect {
+        service.list_user_history_bookings(current_user: user, params: { status: "Pending" }) # Pending is active, not history
+      }.to raise_error(ApiErrors::BadRequestError, /Invalid historical booking status filter/)
+    end
+
+    it 'allows valid statuses like Cancelled or Utilized' do
+      expect { service.list_user_history_bookings(current_user: user, params: { status: "Cancelled" }) }.not_to raise_error
+      expect { service.list_user_history_bookings(current_user: user, params: { status: "Utilized" }) }.not_to raise_error
+      expect { service.list_user_history_bookings(current_user: user, params: { status: "Rejected" }) }.not_to raise_error
+      expect { service.list_user_history_bookings(current_user: user, params: { status: "Released" }) }.not_to raise_error
+    end
+  end
+
+  describe '#list_all_active_bookings' do
+    it 'raises BadRequestError if an invalid status filter is passed' do
+      expect {
+        service.list_all_active_bookings(params: { status: "InvalidStatus" })
+      }.to raise_error(ApiErrors::BadRequestError, /Invalid active booking status filter/)
+    end
+
+    it 'allows valid statuses like Pending and Approved' do
+      expect { service.list_all_active_bookings(params: { status: "Pending" }) }.not_to raise_error
+      expect { service.list_all_active_bookings(params: { status: "Approved" }) }.not_to raise_error
+    end
+  end
+
+  describe '#list_all_history_bookings' do
+    it 'raises BadRequestError if an invalid historical status filter is passed' do
+      expect {
+        service.list_all_history_bookings(params: { status: "Pending" })
+      }.to raise_error(ApiErrors::BadRequestError, /Invalid historical booking status filter/)
+    end
+
+    it 'allows valid statuses like Cancelled or Utilized' do
+      expect { service.list_all_history_bookings(params: { status: "Cancelled" }) }.not_to raise_error
+      expect { service.list_all_history_bookings(params: { status: "Utilized" }) }.not_to raise_error
+      expect { service.list_all_history_bookings(params: { status: "Rejected" }) }.not_to raise_error
+      expect { service.list_all_history_bookings(params: { status: "Released" }) }.not_to raise_error
+    end
+  end
+end

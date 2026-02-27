@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  name: MyString
+  resource_type: one
+  location: MyString
+  description: MyText
+  is_active: false
+  requires_approval: false
+  properties: 
+
+two:
+  name: MyString
+  resource_type: two
+  location: MyString
+  description: MyText
+  is_active: false
+  requires_approval: false
+  properties: 

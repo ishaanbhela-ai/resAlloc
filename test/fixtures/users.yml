@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  name: MyString
+  dob: 2026-02-23 14:36:45
+  employee_id: MyString
+  role: MyString
+  email: MyString
+  password: MyString
+  deleted_at: 2026-02-23 14:36:45
+
+two:
+  name: MyString
+  dob: 2026-02-23 14:36:45
+  employee_id: MyString
+  role: MyString
+  email: MyString
+  password: MyString
+  deleted_at: 2026-02-23 14:36:45
