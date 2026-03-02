@@ -33,9 +33,8 @@
           null
         ]
       },
-      "/home/ishaan/resAlloc/app/models/jwt_blacklist.rb": {
+      "/home/ishaan/resAlloc/app/models/jwt_denylist.rb": {
         "lines": [
-          1,
           1,
           1,
           null
@@ -632,7 +631,7 @@
           null
         ]
       },
-      "/home/ishaan/resAlloc/app/models/audit.rb": {
+      "/home/ishaan/resAlloc/app/models/history.rb": {
         "lines": [
           1,
           null,
@@ -1201,6 +1200,6 @@
         "branches": {}
       }
     },
-    "timestamp": 1772181973
+    "timestamp": 1772270025
   }
 }

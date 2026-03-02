@@ -15,10 +15,10 @@ class BookingQuery
   end
 
   def list_user_history_bookings(user_id, resource_id: nil, status: nil)
-    bookings = Audit.where(user_id: user_id)
-    bookings = bookings.where(resource_id: resource_id) if resource_id.present?
-    bookings = bookings.where(status: status) if status.present?
-    bookings.order(start_time: :desc)
+    query = History.where(user_id: user_id)
+    query = query.where(resource_id: resource_id) if resource_id.present?
+    query = query.where(status: status) if status.present?
+    query.order(start_time: :desc)
   end
 
   def list_all_active_bookings(user_id: nil, resource_id: nil, status: nil)
@@ -30,11 +30,11 @@ class BookingQuery
   end
 
   def list_all_history_bookings(user_id: nil, resource_id: nil, status: nil)
-    bookings = Audit.all
-    bookings = bookings.where(user_id: user_id) if user_id.present?
-    bookings = bookings.where(resource_id: resource_id) if resource_id.present?
-    bookings = bookings.where(status: status) if status.present?
-    bookings.order(start_time: :desc)
+    query = History.all
+    query = query.where(user_id: user_id) if user_id.present?
+    query = query.where(resource_id: resource_id) if resource_id.present?
+    query = query.where(status: status) if status.present?
+    query.order(start_time: :desc)
   end
 
   def update_booking_status(booking, status)
@@ -49,8 +49,8 @@ class BookingQuery
     booking.destroy!
   end
 
-  def create_audit(audit_params)
-    Audit.create!(audit_params)
+  def create_history(audit_params)
+    History.create!(audit_params)
   end
 
   def conflicting_bookings(resource_id:, start_time:, end_time:)

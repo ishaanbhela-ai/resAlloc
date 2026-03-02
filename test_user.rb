@@ -9,4 +9,3 @@ env = Rack::MockRequest.env_for(
 status, headers, body = app.call(env)
 puts "STATUS NO AUTH: #{status}"
 body.each { |b| puts b }
-

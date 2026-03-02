@@ -1,4 +1,4 @@
-class Audit < ApplicationRecord
+class History < ApplicationRecord
   # No hard belongs_to associations to preserve loose coupling.
   # If you want to load the user/resource you can do so manually or via optional pseudo-associations:
   belongs_to :user, optional: true

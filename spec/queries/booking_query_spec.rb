@@ -63,27 +63,27 @@ RSpec.describe BookingQuery do
   end
 
   describe '#list_user_history_bookings' do
-    let!(:audit_cancelled) { create(:audit, user_id: user.id, resource_id: resource.id, status: "Cancelled", start_time: 1.day.ago) }
-    let!(:audit_utilized) { create(:audit, user_id: user.id, resource_id: resource.id, status: "Utilized", start_time: 2.days.ago) }
+    let!(:history_cancelled) { create(:history, user_id: user.id, resource_id: resource.id, status: "Cancelled", start_time: 1.day.ago) }
+    let!(:history_utilized) { create(:history, user_id: user.id, resource_id: resource.id, status: "Utilized", start_time: 2.days.ago) }
 
     let!(:other_user) { create(:user) }
-    let!(:audit_other) { create(:audit, user_id: other_user.id, resource_id: resource.id, status: "Cancelled", start_time: 3.days.ago) }
+    let!(:history_other) { create(:history, user_id: other_user.id, resource_id: resource.id, status: "Cancelled", start_time: 3.days.ago) }
 
-    it 'returns audits strictly for that user, sorted by start_time DESCENDING' do
+    it 'returns historys strictly for that user, sorted by start_time DESCENDING' do
       result = query.list_user_history_bookings(user.id)
 
       expect(result.length).to eq(2)
-      expect(result).not_to include(audit_other)
+      expect(result).not_to include(history_other)
 
       # Assert sorting (Descending)
-      expect(result.first).to eq(audit_cancelled) # 1.day.ago is more recent than 2.days.ago
-      expect(result.last).to eq(audit_utilized)
+      expect(result.first).to eq(history_cancelled) # 1.day.ago is more recent than 2.days.ago
+      expect(result.last).to eq(history_utilized)
     end
 
     it 'chains status filter correctly' do
       result = query.list_user_history_bookings(user.id, status: "Utilized")
       expect(result.length).to eq(1)
-      expect(result.first).to eq(audit_utilized)
+      expect(result.first).to eq(history_utilized)
     end
   end
 

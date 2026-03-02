@@ -127,10 +127,10 @@ RSpec.describe BookingServices, type: :model do
         expect(Booking.exists?(overlapping2.id)).to be false
         expect(Booking.exists?(unrelated.id)).to be true
 
-        # Verify they were moved to Audit
-        audit1 = Audit.find_by(original_booking_id: overlapping1.id)
-        expect(audit1.status).to eq("Rejected")
-        expect(audit1.rejection_reason).to match(/Auto-rejected/)
+        # Verify they were moved to History
+        history1 = History.find_by(original_booking_id: overlapping1.id)
+        expect(history1.status).to eq("Rejected")
+        expect(history1.rejection_reason).to match(/Auto-rejected/)
       end
 
       it 'raises a ConflictError if another approved booking already exists' do
@@ -150,16 +150,16 @@ RSpec.describe BookingServices, type: :model do
         }.to raise_error(ApiErrors::BadRequestError, /reason is required/)
       end
 
-      it 'deletes the booking and moves it to Audit' do
+      it 'deletes the booking and moves it to History' do
         expect {
           service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Rejected", rejection_reason: "Room unavailable")
         }.to change(Booking, :count).by(-1)
 
         expect(Booking.exists?(target_booking.id)).to be false
 
-        audit = Audit.find_by(original_booking_id: target_booking.id)
-        expect(audit.status).to eq("Rejected")
-        expect(audit.rejection_reason).to eq("Room unavailable")
+        history = History.find_by(original_booking_id: target_booking.id)
+        expect(history.status).to eq("Rejected")
+        expect(history.rejection_reason).to eq("Room unavailable")
       end
     end
   end

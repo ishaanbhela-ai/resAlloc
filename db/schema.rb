@@ -10,12 +10,27 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_26_052002) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_28_090906) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
 
-  create_table "audits", force: :cascade do |t|
+  create_table "bookings", force: :cascade do |t|
+    t.datetime "approved_at"
+    t.string "approved_by"
+    t.datetime "created_at", null: false
+    t.datetime "end_time", null: false
+    t.text "purpose"
+    t.bigint "resource_id", null: false
+    t.datetime "start_time", null: false
+    t.string "status", default: "Pending"
+    t.datetime "updated_at", null: false
+    t.uuid "user_id", null: false
+    t.index ["resource_id"], name: "index_bookings_on_resource_id"
+    t.index ["user_id"], name: "index_bookings_on_user_id"
+  end
+
+  create_table "histories", force: :cascade do |t|
     t.datetime "checked_in_at"
     t.datetime "created_at", null: false
     t.jsonb "details", default: {}
@@ -32,26 +47,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_26_052002) do
     t.string "user_name"
   end
 
-  create_table "bookings", force: :cascade do |t|
-    t.datetime "approved_at"
-    t.string "approved_by"
-    t.datetime "created_at", null: false
-    t.datetime "end_time", null: false
-    t.text "purpose"
-    t.bigint "resource_id", null: false
-    t.datetime "start_time", null: false
-    t.string "status", default: "Pending"
-    t.datetime "updated_at", null: false
-    t.uuid "user_id", null: false
-    t.index ["resource_id"], name: "index_bookings_on_resource_id"
-  end
-
-  create_table "jwt_blacklists", force: :cascade do |t|
+  create_table "jwt_denylists", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.datetime "exp"
     t.string "jti"
     t.datetime "updated_at", null: false
-    t.index ["jti"], name: "index_jwt_blacklists_on_jti"
+    t.index ["jti"], name: "index_jwt_denylists_on_jti"
   end
 
   create_table "resource_types", force: :cascade do |t|

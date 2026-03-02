@@ -181,15 +181,15 @@ RSpec.describe ResourceServices, type: :model do
       expect(Resource.exists?(resource.id)).to be false
 
       # Verify the Audits log the cancellations
-      audit_approved = Audit.find_by(original_booking_id: approved_booking.id)
-      expect(audit_approved).not_to be_nil
-      expect(audit_approved.status).to eq("Cancelled")
-      expect(audit_approved.rejection_reason).to eq("Resource no longer available due to unforeseen circumstances.")
+      history_approved = History.find_by(original_booking_id: approved_booking.id)
+      expect(history_approved).not_to be_nil
+      expect(history_approved.status).to eq("Cancelled")
+      expect(history_approved.rejection_reason).to eq("Resource no longer available due to unforeseen circumstances.")
 
-      audit_pending = Audit.find_by(original_booking_id: pending_booking.id)
-      expect(audit_pending).not_to be_nil
-      expect(audit_pending.status).to eq("Cancelled")
-      expect(audit_pending.rejection_reason).to eq("Resource no longer available due to unforeseen circumstances.")
+      history_pending = History.find_by(original_booking_id: pending_booking.id)
+      expect(history_pending).not_to be_nil
+      expect(history_pending.status).to eq("Cancelled")
+      expect(history_pending.rejection_reason).to eq("Resource no longer available due to unforeseen circumstances.")
     end
 
     it 'raises RecordNotFound if resource_id is wrong' do

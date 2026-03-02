@@ -88,10 +88,10 @@ RSpec.describe "Api::V1::Bookings", type: :request do
         # Check if the booking actually got removed from the active table
         expect(Booking.exists?(booking.id)).to be false
 
-        # Check if it was successfully archived into the Audit table
-        audit = Audit.find_by(original_booking_id: booking.id)
-        expect(audit).not_to be_nil
-        expect(audit.status).to eq("Cancelled")
+        # Check if it was successfully archived into the History table
+        history = History.find_by(original_booking_id: booking.id)
+        expect(history).not_to be_nil
+        expect(history.status).to eq("Cancelled")
       end
     end
 
@@ -156,10 +156,10 @@ RSpec.describe "Api::V1::Bookings", type: :request do
         # Check if the booking actually got removed from the active table
         expect(Booking.exists?(pending_booking.id)).to be false
 
-        # Check if it was successfully archived into the Audit table
-        audit = Audit.find_by(original_booking_id: pending_booking.id)
-        expect(audit).not_to be_nil
-        expect(audit.status).to eq("Rejected")
+        # Check if it was successfully archived into the History table
+        history = History.find_by(original_booking_id: pending_booking.id)
+        expect(history).not_to be_nil
+        expect(history.status).to eq("Rejected")
       end
 
       it "returns 400 BadRequest if rejecting without a reason" do

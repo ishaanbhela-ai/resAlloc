@@ -1,5 +1,5 @@
 FactoryBot.define do
-  factory :audit do
+  factory :history do
     original_booking_id { rand(1..1000) } # bigint
     user_name { "John Doe" }
     # user_email and user_employee_id don't actually exist on this table!

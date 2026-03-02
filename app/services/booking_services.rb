@@ -108,7 +108,7 @@ class BookingServices
       raise ApiErrors::UnauthorizedError.new("You can only cancel your own bookings.")
     end
 
-    archive_to_audit(booking, "Cancelled")
+    archive_to_history(booking, "Cancelled")
     BookingQuery.new.delete_booking(booking)
   end
 
@@ -132,7 +132,7 @@ class BookingServices
       )
 
       overlapping_pending.each do |overlapping_booking|
-        archive_to_audit(overlapping_booking, "Rejected", rejection_reason: "Auto-rejected because another booking was approved for this time slot.")
+        archive_to_history(overlapping_booking, "Rejected", rejection_reason: "Auto-rejected because another booking was approved for this time slot.")
         BookingQuery.new.delete_booking(overlapping_booking)
       end
 
@@ -140,7 +140,7 @@ class BookingServices
       if rejection_reason.nil? || rejection_reason.empty?
         raise ApiErrors::BadRequestError.new("Rejection reason is required.")
       end
-      archive_to_audit(booking, "Rejected", rejection_reason: rejection_reason)
+      archive_to_history(booking, "Rejected", rejection_reason: rejection_reason)
       BookingQuery.new.delete_booking(booking)
 
     else
@@ -159,7 +159,7 @@ class BookingServices
       raise ApiErrors::BadRequestError.new("You can only check in within 15 minutes of the scheduled start time.")
     end
 
-    archive_to_audit(booking, "Utilized", checked_in_at: Time.current)
+    archive_to_history(booking, "Utilized", checked_in_at: Time.current)
     BookingQuery.new.delete_booking(booking)
   end
 
@@ -168,7 +168,7 @@ class BookingServices
     expired_bookings = BookingQuery.new.get_expired_approved_bookings(current_time: Time.current)
 
     expired_bookings.each do |booking|
-      archive_to_audit(booking, "Released", rejection_reason: "Auto-released due to no-show within 15 minutes of start time.")
+      archive_to_history(booking, "Released", rejection_reason: "Auto-released due to no-show within 15 minutes of start time.")
       BookingQuery.new.delete_booking(booking)
     end
   end
@@ -177,14 +177,14 @@ class BookingServices
     active_bookings = BookingQuery.new.get_active_bookings_for_resource(resource_id: resource_id)
 
     active_bookings.each do |booking|
-      archive_to_audit(booking, "Cancelled", rejection_reason: reason)
+      archive_to_history(booking, "Cancelled", rejection_reason: reason)
       BookingQuery.new.delete_booking(booking)
     end
   end
 
   private
 
-  def archive_to_audit(booking, terminal_status, rejection_reason: nil, checked_in_at: nil)
+  def archive_to_history(booking, terminal_status, rejection_reason: nil, checked_in_at: nil)
     # Fetch original references to denormalize names
     user = UserQuery.new.find(booking.user_id) rescue nil
     resource = ResourceQuery.new.find(booking.resource_id) rescue nil
@@ -203,6 +203,6 @@ class BookingServices
       checked_in_at: checked_in_at
     }
 
-    BookingQuery.new.create_audit(audit_params)
+    BookingQuery.new.create_history(audit_params)
   end
 end
