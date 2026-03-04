@@ -57,8 +57,14 @@ class ResourceServices
   private
 
   def validate_properties_against_schema!(resource_type_id:, properties:)
+    properties = properties.to_h if properties.respond_to?(:to_h)
     resource_type = ResourceTypeQuery.new.find(resource_type_id)
     schema = resource_type.schema_definition
+
+    # 0. Check that properties is actually a JSON Object (Hash)
+    unless properties.is_a?(Hash)
+      raise ApiErrors::BadRequestError.new("Properties must be a valid JSON object (Hash).")
+    end
 
     # 1. Check for extra properties not in schema
     properties.keys.each do |key|

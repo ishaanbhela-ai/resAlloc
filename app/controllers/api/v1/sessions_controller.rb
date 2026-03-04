@@ -12,13 +12,13 @@ module Api
         render json: { message: "Logged in successfully", token: token, user: resource }, status: :ok
       end
 
-      def respond_to_on_destroy
-        jwt_payload = JWT.decode(request.headers["Authorization"].split(" ").last,
-                                 Rails.application.credentials.devise_jwt_secret_key).first
-        current_user = UserServices.new.current_user(user_id: jwt_payload["sub"])
+      def respond_to_on_destroy(non_navigational_status: :no_content)
+        if request.headers["Authorization"].blank?
+          render json: { message: "JWT not found or expired" }, status: :unauthorized
+          return
+        end
+
         render json: { message: "Logged out successfully" }, status: :ok
-      rescue
-        render json: { message: "JWT not found or expired" }, status: :unauthorized
       end
     end
   end

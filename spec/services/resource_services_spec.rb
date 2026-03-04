@@ -73,6 +73,18 @@ RSpec.describe ResourceServices, type: :model do
         service.create_resource(params: params)
       }.to raise_error(ActiveRecord::RecordNotFound, /Couldn't find ResourceType with 'id'=99999/)
     end
+
+    it 'raises BadRequest if the properties are not a valid JSON object (Hash)' do
+      params = {
+        resource_type_id: resource_type.id,
+        name: "Proj-07",
+        properties: "not a hash"
+      }
+
+      expect {
+        service.create_resource(params: params)
+      }.to raise_error(ApiErrors::BadRequestError, /Properties must be a valid JSON object \(Hash\)/)
+    end
   end
 
   describe '#get_all' do
@@ -121,7 +133,14 @@ RSpec.describe ResourceServices, type: :model do
       }.to raise_error(ActiveRecord::RecordNotFound, /Couldn't find Resource with 'id'=99999/)
     end
 
-    it 'raises BadRequestError if properties are invalid' do
+    it 'raises BadRequestError if properties are invalid STRING' do
+      params = { properties: { "resolution" => 1080, "brightness" => 3000 } }
+      expect {
+        service.update_resource(resource_id: resource.id, params: params)
+      }.to raise_error(ApiErrors::BadRequestError, /must be a String/)
+    end
+
+    it 'raises BadRequestError if properties are invalid NUMBER' do
       params = { properties: { "resolution" => "4K", "brightness" => "Very Bright" } }
       expect {
         service.update_resource(resource_id: resource.id, params: params)

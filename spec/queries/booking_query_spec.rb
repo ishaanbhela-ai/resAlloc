@@ -110,4 +110,18 @@ RSpec.describe BookingQuery do
       expect(result).not_to include(b_active, b_future, b_pending)
     end
   end
+  describe '#update_booking_status' do
+    let(:booking) { create(:booking, status: "Pending") }
+
+    it 'updates the booking status' do
+      query.update_booking_status(booking, "Approved")
+      expect(booking.reload.status).to eq("Approved")
+    end
+
+    it 'raises an error for invalid status values due to model validations' do
+      expect {
+        query.update_booking_status(booking, "InvalidStatus")
+      }.to raise_error(ActiveRecord::RecordInvalid)
+    end
+  end
 end

@@ -56,7 +56,7 @@ RSpec.describe "Api::V1::Users", type: :request do
     end
   end
 
-  describe "POST /api/v1/admin/user" do
+  describe "POST /api/v1/admin/users" do
     let(:valid_payload) do
       {
         name: "New John",
@@ -71,7 +71,7 @@ RSpec.describe "Api::V1::Users", type: :request do
       before { sign_in user }
 
       it "returns 401 Unauthorized" do
-        post "/api/v1/admin/user", params: valid_payload, as: :json
+        post "/api/v1/admin/users", params: valid_payload, as: :json
         expect(response).to have_http_status(:unauthorized)
         expect(JSON.parse(response.body)["error"]).to match(/must be an ADMIN/)
       end
@@ -81,14 +81,14 @@ RSpec.describe "Api::V1::Users", type: :request do
       before { sign_in admin }
 
       it "creates the user and returns 201 Created" do
-        post "/api/v1/admin/user", params: valid_payload, as: :json
+        post "/api/v1/admin/users", params: valid_payload, as: :json
         expect(response).to have_http_status(:created)
         expect(JSON.parse(response.body)["email"]).to eq("john@example.com")
       end
 
       it "returns 400 Bad Request if a required parameter is missing" do
         invalid_payload = valid_payload.except(:employee_id)
-        post "/api/v1/admin/user", params: invalid_payload, as: :json
+        post "/api/v1/admin/users", params: invalid_payload, as: :json
 
         # ActionController::ParameterMissing
         expect(response).to have_http_status(:bad_request)
@@ -97,7 +97,7 @@ RSpec.describe "Api::V1::Users", type: :request do
     end
   end
 
-  describe "GET /api/v1/admin/user" do
+  describe "GET /api/v1/admin/users" do
     context "when authenticated as an ADMIN" do
       before { sign_in admin }
 
@@ -105,7 +105,7 @@ RSpec.describe "Api::V1::Users", type: :request do
         # Create an extra user so we have 2 total
         create(:user)
 
-        get "/api/v1/admin/user", as: :json
+        get "/api/v1/admin/users", as: :json
 
         expect(response).to have_http_status(:ok)
         json = JSON.parse(response.body)
@@ -116,14 +116,14 @@ RSpec.describe "Api::V1::Users", type: :request do
     end
   end
 
-  describe "DELETE /api/v1/admin/user/:id" do
+  describe "DELETE /api/v1/admin/users/:id" do
     let!(:target_user) { create(:user) }
 
     context "when authenticated as an ADMIN" do
       before { sign_in admin }
 
       it "deletes the user and returns 200 OK" do
-        delete "/api/v1/admin/user/#{target_user.id}", as: :json
+        delete "/api/v1/admin/users/#{target_user.id}", as: :json
 
         expect(response).to have_http_status(:ok)
         expect(JSON.parse(response.body)["message"]).to match(/deleted successfully/)

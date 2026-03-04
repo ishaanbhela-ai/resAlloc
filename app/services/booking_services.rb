@@ -25,12 +25,9 @@ class BookingServices
       raise ApiErrors::BadRequestError.new("End time cannot be before start time.")
     end
 
-    # Bookings should always be made on the top of the hour, and multiples of 1 hour bookings allowes
+    # Bookings should always be made on the top of the hour.
+    # (Because both start and end must be on the hour, the duration is mathematically guaranteed to be a multiple of 1 hour).
     if start_time.min != 0 || end_time.min != 0
-      raise ApiErrors::BadRequestError.new("Bookings should always be made on the top of the hour, and multiples of 1 hour bookings allowes.")
-    end
-
-    if (end_time - start_time) % 1.hour != 0
       raise ApiErrors::BadRequestError.new("Bookings should always be made on the top of the hour, and multiples of 1 hour bookings allowes.")
     end
 

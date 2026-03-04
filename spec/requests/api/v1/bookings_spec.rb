@@ -108,6 +108,32 @@ RSpec.describe "Api::V1::Bookings", type: :request do
     end
   end
 
+  describe "GET /api/v1/bookings/history" do
+    let!(:historical_booking) { create(:history, user_id: user.id, resource_id: resource.id, status: "Utilized", start_time: 2.days.ago, end_time: 1.day.ago) }
+
+    context "when authenticated as a normal USER" do
+      before { sign_in user }
+
+      it "returns 200 OK and a paginated list of the user's historical bookings" do
+        get "/api/v1/bookings/history", as: :json
+
+        expect(response).to have_http_status(:ok)
+        json = JSON.parse(response.body)
+
+        expect(json["data"]).to be_an(Array)
+        expect(json["data"].first["id"]).to eq(historical_booking.original_booking_id)
+        expect(json["data"].first["status"]).to eq("Utilized")
+        expect(json["meta"]).to include("page", "limit", "total")
+      end
+
+      it "accepts a status filter for valid historical statuses" do
+        get "/api/v1/bookings/history", params: { status: "Utilized" }, as: :json
+        expect(response).to have_http_status(:ok)
+        expect(JSON.parse(response.body)["data"].length).to eq(1)
+      end
+    end
+  end
+
   describe "GET /api/v1/admin/bookings/active" do
     let!(:active_booking) { create(:booking, status: "Approved") }
 
@@ -130,6 +156,34 @@ RSpec.describe "Api::V1::Bookings", type: :request do
         expect(response).to have_http_status(:ok)
         json = JSON.parse(response.body)
         expect(json["data"].first["id"]).to eq(active_booking.id)
+      end
+    end
+  end
+
+  describe "GET /api/v1/admin/bookings/history" do
+    let!(:historical_booking) { create(:history, user_id: user.id, resource_id: resource.id, status: "Cancelled", start_time: 3.days.ago, end_time: 2.days.ago) }
+
+    context "when authenticated as a normal USER" do
+      before { sign_in user }
+
+      it "returns 401 Unauthorized" do
+        get "/api/v1/admin/bookings/history", as: :json
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "when authenticated as an ADMIN" do
+      before { sign_in admin }
+
+      it "returns 200 OK and a paginated list of ALL historical bookings" do
+        get "/api/v1/admin/bookings/history", as: :json
+
+        expect(response).to have_http_status(:ok)
+        json = JSON.parse(response.body)
+
+        expect(json["data"]).to be_an(Array)
+        expect(json["data"].first["id"]).to eq(historical_booking.original_booking_id)
+        expect(json["data"].first["status"]).to eq("Cancelled")
       end
     end
   end

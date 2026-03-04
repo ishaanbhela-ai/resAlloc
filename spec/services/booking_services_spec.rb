@@ -33,6 +33,20 @@ RSpec.describe BookingServices, type: :model do
     end
 
     context 'when time validations fail' do
+      it 'raises an error is either time is nil' do
+        valid_params[:start_time] = nil
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /Invalid time format./)
+      end
+
+      it 'raises an error is start time is greater than end time' do
+        valid_params[:start_time] = (Time.zone.parse(valid_params[:end_time]) + 1.hour).iso8601
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /End time cannot be before start time/)
+      end
+
       it 'raises an error if booking is in the past' do
         valid_params[:start_time] = 1.minute.ago.iso8601
 
@@ -65,6 +79,13 @@ RSpec.describe BookingServices, type: :model do
         expect {
           service.create_booking(params: valid_params, current_user: user)
         }.to raise_error(ApiErrors::BadRequestError, /between 9am and 5pm/)
+      end
+
+      it 'raises an error if bookings are not at top of the hour' do
+        valid_params[:start_time] = (Time.zone.parse(valid_params[:start_time]) + 10.minutes).iso8601
+        expect {
+          service.create_booking(params: valid_params, current_user: user)
+        }.to raise_error(ApiErrors::BadRequestError, /Bookings should always be made on the top of the hour, and multiples of 1 hour bookings allowes./)
       end
     end
 
@@ -140,6 +161,12 @@ RSpec.describe BookingServices, type: :model do
         expect {
           service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Approved")
         }.to raise_error(ApiErrors::ConflictError, /already has an approved booking/)
+      end
+
+      it 'raises error if status is not recognized' do
+        expect {
+          service.approve_or_reject_booking(booking_id: target_booking.id, admin_user: admin_user, status: "Invalid")
+        }.to raise_error(ApiErrors::BadRequestError, /Invalid status update. Must be \'approved\' or \'rejected\'./)
       end
     end
 
@@ -217,6 +244,45 @@ RSpec.describe BookingServices, type: :model do
       expect { service.list_all_history_bookings(params: { status: "Utilized" }) }.not_to raise_error
       expect { service.list_all_history_bookings(params: { status: "Rejected" }) }.not_to raise_error
       expect { service.list_all_history_bookings(params: { status: "Released" }) }.not_to raise_error
+    end
+  end
+
+  describe '#check_in' do
+    let(:booking) { create(:booking, status: "Approved", start_time: Time.current + 5.minutes) }
+    let(:admin_user) { create(:user, :admin) }
+
+    it 'raises error if booking is not approved' do
+      pending_booking = create(:booking, status: "Pending")
+      expect {
+        service.check_in(booking_id: pending_booking.id, admin_user: admin_user)
+      }.to raise_error(ApiErrors::UnprocessableEntityError, /Only approved bookings can be checked in./)
+    end
+
+    it 'raises error if booking is not within 15 minutes of check-in' do
+      expect {
+        service.check_in(booking_id: booking.id, admin_user: admin_user)
+      }.to raise_error(ApiErrors::BadRequestError, /You can only check in within 15 minutes of the scheduled start time./)
+    end
+  end
+
+  describe '#auto_release_unutilized_bookings' do
+    it 'releases unutilized bookings strictly past the 15-minute window' do
+      # 1. Expired: Started 20 minutes ago
+      expired_booking = create(:booking, status: "Approved", start_time: 20.minutes.ago)
+
+      # 2. Valid: Started 5 minutes ago (still has 10 mins to check in)
+      valid_booking = create(:booking, status: "Approved", start_time: 5.minutes.ago)
+
+      expect {
+        service.auto_release_unutilized_bookings
+      }.to change(Booking, :count).by(-1)
+
+      expect(Booking.exists?(expired_booking.id)).to be false
+      expect(Booking.exists?(valid_booking.id)).to be true
+
+      history = History.find_by(original_booking_id: expired_booking.id)
+      expect(history.status).to eq("Released")
+      expect(history.rejection_reason).to match(/Auto-released due to no-show/)
     end
   end
 end

@@ -2,58 +2,63 @@ Rails.application.routes.draw do
   devise_for :users, skip: [ :sessions, :registrations, :passwords ]
 
   # 🩺 Health Check (No Auth)
-  get "health", to: "rails/health#show", as: :rails_health_check
+  resource :health, controller: "rails/health", only: [ :show ], as: :rails_health_check
 
   namespace :api do
     namespace :v1 do
       devise_scope :user do
-        post "auth/login", to: "sessions#create"
-        delete "auth/logout", to: "sessions#destroy"
+        resource :auth, controller: :sessions, only: [] do
+          collection do
+            post :login, action: :create
+            delete :logout, action: :destroy
+          end
+        end
       end
 
       # 📋 Public: Resources
-      get "resources", to: "resources#index"
-      get "resources/:id", to: "resources#show"
+      resources :resources, only: [ :index, :show ]
 
       # 🏷️ Public: Resource Types
-      get "resource_types", to: "resource_types#index"
-      get "resource_types/:id", to: "resource_types#show"
+      resources :resource_types, only: [ :index, :show ]
 
-      # 👤 User Profile
-      get "user", to: "users#show"
-      patch "user/password", to: "users#update_password"
+      # 👤 User Profile (Singular resource acts on the current_user)
+      resource :user, controller: :users, only: [ :show ] do
+        patch :password, action: :update_password, on: :collection
+      end
 
       # 📅 Bookings
-      post "bookings", to: "bookings#create"
-      get "bookings/active", to: "bookings#active"
-      get "bookings/history", to: "bookings#history"
-      patch "bookings/:id/cancel", to: "bookings#cancel"
+      resources :bookings, only: [ :create ] do  # 'bookings_controller#create'
+        collection do
+          get :active
+          get :history
+        end
+        member do
+          patch :cancel
+        end
+      end
 
       # 🛡️ Admin Endpoints
       scope "admin" do
-        # 👤 Admin: User Management
-        post "user", to: "users#create"
-        get "user", to: "users#index"
-        delete "user/:id", to: "users#destroy"
+        # 👤 Admin: User Management (Now matches REST standards: /admin/users)
+        resources :users, only: [ :index, :create, :destroy ]
 
         # 🏷️ Admin: Resource Types
-        post "resource_types", to: "resource_types#create"
-        delete "resource_types/:id", to: "resource_types#destroy"
+        resources :resource_types, only: [ :create, :destroy ]
 
         # 🏢 Admin: Resources
-        post "resources", to: "resources#create"
-        put "resources/:id", to: "resources#update"
-        delete "resources/:id", to: "resources#destroy"
+        resources :resources, only: [ :create, :update, :destroy ]
 
         # 🛠️ Admin: Bookings
-        get "bookings/active", to: "bookings#admin_active"
-        get "bookings/history", to: "bookings#admin_history"
-        patch "bookings/:id/status", to: "bookings#update_status"
-        patch "bookings/:id/checkin", to: "bookings#checkin"
-
-        # 📊 Dashboard
-        # get "dashboard/resources", to: "dashboards#resources"
-        # get "dashboard/users", to: "dashboards#users"
+        resources :bookings, only: [] do
+          collection do
+            get :active, action: :admin_active
+            get :history, action: :admin_history
+          end
+          member do
+            patch :status, action: :update_status
+            patch :checkin
+          end
+        end
       end
     end
   end
