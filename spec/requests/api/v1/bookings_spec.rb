@@ -1,4 +1,4 @@
-require 'rails_helper'
+require 'swagger_helper'
 
 RSpec.describe "Api::V1::Bookings", type: :request do
   let(:user) { create(:user) }
@@ -17,225 +17,300 @@ RSpec.describe "Api::V1::Bookings", type: :request do
     }
   end
 
-  describe "POST /api/v1/bookings" do
-    context "when user is entirely unauthenticated" do
-      it "returns a 401 Unauthorized" do
-        post "/api/v1/bookings", params: valid_payload, as: :json
+  path '/api/v1/bookings' do
+    post('Create Resource Booking') do
+      tags 'Bookings'
+      security [ Bearer: [] ]
+      consumes 'application/json'
+      produces 'application/json'
 
-        expect(response).to have_http_status(:unauthorized)
-        expect(JSON.parse(response.body)["error"]).to eq("You need to sign in or sign up before continuing.")
+      parameter name: :booking_params, in: :body, schema: {
+        type: :object,
+        properties: {
+          resource_id: { type: :string, format: :uuid },
+          start_time: { type: :string, format: 'date-time' },
+          end_time: { type: :string, format: 'date-time' },
+          purpose: { type: :string, example: 'Team Sync' }
+        },
+        required: [ 'resource_id', 'start_time', 'end_time', 'purpose' ]
+      }
+
+      response(201, 'created', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+        let(:booking_params) { valid_payload }
+
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["status"]).to eq("Pending")
+          expect(json["resource_name"]).to eq(resource.name)
+          expect(json["user_name"]).to eq(user.name)
+        end
       end
-    end
 
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
+      response(401, 'unauthorized: unauthenticated', response: true) do
+        let(:Authorization) { '' }
+        let(:booking_params) { valid_payload }
 
-      it "is blocked by authorize_user! and returns 401 Unauthorized" do
-        post "/api/v1/bookings", params: valid_payload, as: :json
-
-        expect(response).to have_http_status(:unauthorized)
-        expect(JSON.parse(response.body)["error"]).to eq("ADMIN's cannot perform this action.")
-        expect(JSON.parse(response.body)["code"]).to eq("UNAUTHORIZED")
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to eq("You need to sign in or sign up before continuing.")
+        end
       end
-    end
 
-    context "when authenticated as a normal USER" do
-      before { sign_in user }
+      response(401, 'unauthorized: admin block', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in admin }
+        let(:booking_params) { valid_payload }
 
-      it "successfully hits the Service logic and returns 201 Created" do
-        post "/api/v1/bookings", params: valid_payload, as: :json
-
-        expect(response).to have_http_status(:created)
-        json = JSON.parse(response.body)
-        expect(json["status"]).to eq("Pending")
-        expect(json["resource_name"]).to eq(resource.name)
-        expect(json["user_name"]).to eq(user.name)
-      end
-    end
-  end
-
-  describe "GET /api/v1/bookings/active" do
-    let!(:active_booking) { create(:booking, user: user, resource: resource, status: "Approved") }
-
-    context "when authenticated as a normal USER" do
-      before { sign_in user }
-
-      it "returns 200 OK and a paginated list of active bookings" do
-        get "/api/v1/bookings/active", as: :json
-
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-
-        expect(json["data"]).to be_an(Array)
-        expect(json["data"].first["id"]).to eq(active_booking.id)
-        expect(json["meta"]).to include("page", "limit", "total")
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to eq("ADMIN's cannot perform this action.")
+          expect(JSON.parse(response.body)["code"]).to eq("UNAUTHORIZED")
+        end
       end
     end
   end
 
-  describe "POST /api/v1/bookings/:id/cancel" do
-    let!(:booking) { create(:booking, user: user, status: "Pending") }
+  path '/api/v1/bookings/active' do
+    get('List Active Bookings for User') do
+      tags 'Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
 
-    context "when authenticated as the booking OWNER" do
-      before { sign_in user }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in user
+          @active_booking = create(:booking, user: user, resource: resource, status: "Approved")
+        end
 
-      it "cancels the booking and returns 200 OK" do
-        patch "/api/v1/bookings/#{booking.id}/cancel", as: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["message"]).to match(/cancelled successfully/)
-
-        # Check if the booking actually got removed from the active table
-        expect(Booking.exists?(booking.id)).to be false
-
-        # Check if it was successfully archived into the History table
-        history = History.find_by(original_booking_id: booking.id)
-        expect(history).not_to be_nil
-        expect(history.status).to eq("Cancelled")
-      end
-    end
-
-    context "when authenticated as a DIFFERENT user" do
-      let(:other_user) { create(:user) }
-      before { sign_in other_user }
-
-      it "returns 401 Unauthorized" do
-        patch "/api/v1/bookings/#{booking.id}/cancel", as: :json
-
-        expect(response).to have_http_status(:unauthorized)
-        expect(JSON.parse(response.body)["error"]).to match(/can only cancel your own bookings/)
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["data"]).to be_an(Array)
+          expect(json["data"].first["id"]).to eq(@active_booking.id)
+          expect(json["meta"]).to include("page", "limit", "total")
+        end
       end
     end
   end
 
-  describe "GET /api/v1/bookings/history" do
-    let!(:historical_booking) { create(:history, user_id: user.id, resource_id: resource.id, status: "Utilized", start_time: 2.days.ago, end_time: 1.day.ago) }
+  path '/api/v1/bookings/{id}/cancel' do
+    patch('Cancel Booking') do
+      tags 'Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string, description: 'id'
 
-    context "when authenticated as a normal USER" do
-      before { sign_in user }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in user
+          @booking = create(:booking, user: user, status: "Pending")
+        end
+        let(:id) { @booking.id }
 
-      it "returns 200 OK and a paginated list of the user's historical bookings" do
-        get "/api/v1/bookings/history", as: :json
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to match(/cancelled successfully/)
+          expect(Booking.exists?(@booking.id)).to be false
 
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-
-        expect(json["data"]).to be_an(Array)
-        expect(json["data"].first["id"]).to eq(historical_booking.original_booking_id)
-        expect(json["data"].first["status"]).to eq("Utilized")
-        expect(json["meta"]).to include("page", "limit", "total")
+          history = History.find_by(original_booking_id: @booking.id)
+          expect(history).not_to be_nil
+          expect(history.status).to eq("Cancelled")
+        end
       end
 
-      it "accepts a status filter for valid historical statuses" do
-        get "/api/v1/bookings/history", params: { status: "Utilized" }, as: :json
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["data"].length).to eq(1)
-      end
-    end
-  end
+      response(401, 'unauthorized: different user', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          other_user = create(:user)
+          sign_in other_user
+          @booking = create(:booking, user: user, status: "Pending")
+        end
+        let(:id) { @booking.id }
 
-  describe "GET /api/v1/admin/bookings/active" do
-    let!(:active_booking) { create(:booking, status: "Approved") }
-
-    context "when authenticated as a normal USER" do
-      before { sign_in user }
-
-      it "returns 401 Unauthorized" do
-        get "/api/v1/admin/bookings/active", as: :json
-        expect(response).to have_http_status(:unauthorized)
-        expect(JSON.parse(response.body)["error"]).to eq("You must be an ADMIN to perform this action.")
-      end
-    end
-
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
-
-      it "returns 200 OK and a list of all active bookings" do
-        get "/api/v1/admin/bookings/active", as: :json
-
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-        expect(json["data"].first["id"]).to eq(active_booking.id)
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to match(/can only cancel your own bookings/)
+        end
       end
     end
   end
 
-  describe "GET /api/v1/admin/bookings/history" do
-    let!(:historical_booking) { create(:history, user_id: user.id, resource_id: resource.id, status: "Cancelled", start_time: 3.days.ago, end_time: 2.days.ago) }
+  path '/api/v1/bookings/history' do
+    get('List Historical Bookings for User') do
+      tags 'Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
+      parameter name: :status, in: :query, type: :string, required: false, description: 'Filter by Status (e.g. Utilized)'
 
-    context "when authenticated as a normal USER" do
-      before { sign_in user }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in user
+          @historical_booking = create(:history, user_id: user.id, resource_id: resource.id, status: "Utilized", start_time: 2.days.ago, end_time: 1.day.ago)
+        end
 
-      it "returns 401 Unauthorized" do
-        get "/api/v1/admin/bookings/history", as: :json
-        expect(response).to have_http_status(:unauthorized)
-      end
-    end
+        context 'without status filter' do
+          let(:status) { nil }
+          run_test! do |response|
+            json = JSON.parse(response.body)
+            expect(json["data"]).to be_an(Array)
+            expect(json["data"].first["id"]).to eq(@historical_booking.original_booking_id)
+            expect(json["data"].first["status"]).to eq("Utilized")
+            expect(json["meta"]).to include("page", "limit", "total")
+          end
+        end
 
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
-
-      it "returns 200 OK and a paginated list of ALL historical bookings" do
-        get "/api/v1/admin/bookings/history", as: :json
-
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-
-        expect(json["data"]).to be_an(Array)
-        expect(json["data"].first["id"]).to eq(historical_booking.original_booking_id)
-        expect(json["data"].first["status"]).to eq("Cancelled")
-      end
-    end
-  end
-
-  describe "PATCH /api/v1/admin/bookings/:id/status" do
-    let!(:pending_booking) { create(:booking, status: "Pending") }
-
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
-
-      it "approves the booking and returns 200 OK" do
-        patch "/api/v1/admin/bookings/#{pending_booking.id}/status", params: { status: "Approved" }, as: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["message"]).to match(/status updated successfully/)
-      end
-
-      it "rejects the booking and returns 200 OK" do
-        patch "/api/v1/admin/bookings/#{pending_booking.id}/status", params: { status: "Rejected", rejection_reason: "Test Reason" }, as: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["message"]).to match(/status updated successfully/)
-
-        # Check if the booking actually got removed from the active table
-        expect(Booking.exists?(pending_booking.id)).to be false
-
-        # Check if it was successfully archived into the History table
-        history = History.find_by(original_booking_id: pending_booking.id)
-        expect(history).not_to be_nil
-        expect(history.status).to eq("Rejected")
-      end
-
-      it "returns 400 BadRequest if rejecting without a reason" do
-        patch "/api/v1/admin/bookings/#{pending_booking.id}/status", params: { status: "Rejected" }, as: :json
-
-        expect(response).to have_http_status(:bad_request)
-        expect(JSON.parse(response.body)["error"]).to match(/Rejection reason is required/)
+        context 'with status filter' do
+          let(:status) { 'Utilized' }
+          run_test! do |response|
+             expect(JSON.parse(response.body)["data"].length).to eq(1)
+          end
+        end
       end
     end
   end
 
-  describe "PATCH /api/v1/admin/bookings/:id/checkin" do
-    let!(:approved_booking) { create(:booking, status: "Approved", start_time: Time.current) }
+  path '/api/v1/admin/bookings/active' do
+    get('List All Active Bookings for Admin') do
+      tags 'Admin: Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
 
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @active_booking = create(:booking, status: "Approved")
+        end
 
-      it "checks in the booking and returns 200 OK" do
-        patch "/api/v1/admin/bookings/#{approved_booking.id}/checkin", as: :json
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["data"].first["id"]).to eq(@active_booking.id)
+        end
+      end
 
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["status"]).to eq("utilized")
+      response(401, 'unauthorized: normal user', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to eq("You must be an ADMIN to perform this action.")
+        end
+      end
+    end
+  end
+
+  path '/api/v1/admin/bookings/history' do
+    get('List All Historical Bookings for Admin') do
+      tags 'Admin: Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
+
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @historical_booking = create(:history, user_id: user.id, resource_id: resource.id, status: "Cancelled", start_time: 3.days.ago, end_time: 2.days.ago)
+        end
+
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["data"]).to be_an(Array)
+          expect(json["data"].first["id"]).to eq(@historical_booking.original_booking_id)
+          expect(json["data"].first["status"]).to eq("Cancelled")
+        end
+      end
+
+      response(401, 'unauthorized: normal user', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+        run_test!
+      end
+    end
+  end
+
+  path '/api/v1/admin/bookings/{id}/status' do
+    patch('Update Booking Status') do
+      tags 'Admin: Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
+      consumes 'application/json'
+      parameter name: :id, in: :path, type: :string, description: 'id'
+      parameter name: :status_params, in: :body, schema: {
+        type: :object,
+        properties: {
+          status: { type: :string, example: 'Approved' },
+          rejection_reason: { type: :string, example: 'Not needed' }
+        },
+        required: [ 'status' ]
+      }
+
+      response(200, 'successful: approved', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @pending_booking = create(:booking, status: "Pending")
+        end
+        let(:id) { @pending_booking.id }
+        let(:status_params) { { status: "Approved" } }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to match(/status updated successfully/)
+        end
+      end
+
+      response(200, 'successful: rejected', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @pending_booking = create(:booking, status: "Pending")
+        end
+        let(:id) { @pending_booking.id }
+        let(:status_params) { { status: "Rejected", rejection_reason: "Test Reason" } }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to match(/status updated successfully/)
+          expect(Booking.exists?(@pending_booking.id)).to be false
+
+          history = History.find_by(original_booking_id: @pending_booking.id)
+          expect(history).not_to be_nil
+          expect(history.status).to eq("Rejected")
+        end
+      end
+
+      response(400, 'bad request: missing reason', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @pending_booking = create(:booking, status: "Pending")
+        end
+        let(:id) { @pending_booking.id }
+        let(:status_params) { { status: "Rejected" } }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to match(/Rejection reason is required/)
+        end
+      end
+    end
+  end
+
+  path '/api/v1/admin/bookings/{id}/checkin' do
+    patch('Check-in User to Booking') do
+      tags 'Admin: Bookings'
+      security [ Bearer: [] ]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string, description: 'id'
+
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @approved_booking = create(:booking, status: "Approved", start_time: Time.current)
+        end
+        let(:id) { @approved_booking.id }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["status"]).to eq("utilized")
+        end
       end
     end
   end

@@ -1,47 +1,78 @@
-require 'rails_helper'
+require 'swagger_helper'
 
 RSpec.describe "Api::V1::Sessions", type: :request do
   let(:password) { "password123" }
   let(:user) { create(:user, password: password) }
 
-  describe "POST /api/v1/auth/login" do
-    it "logs in successfully with valid credentials and returns a JWT token" do
-      post "/api/v1/auth/login", params: { user: { email: user.email, password: password } }, as: :json
+  path '/api/v1/auth/login' do
+    post('Login and receive JWT Token') do
+      tags 'Authentication'
+      consumes 'application/json'
+      produces 'application/json'
 
-      expect(response).to have_http_status(:ok)
-      json = JSON.parse(response.body)
-      expect(json["message"]).to eq("Logged in successfully")
-      expect(json["token"]).to be_present
-      expect(response.headers["Authorization"]).to be_present
-    end
+      parameter name: :login_params, in: :body, schema: {
+        type: :object,
+        properties: {
+          user: {
+            type: :object,
+            properties: {
+              email: { type: :string, example: 'user@example.com' },
+              password: { type: :string, example: 'password123' }
+            },
+            required: [ 'email', 'password' ]
+          }
+        }
+      }
 
-    it "returns 401 Unauthorized with invalid credentials" do
-      post "/api/v1/auth/login", params: { user: { email: user.email, password: "wrongpassword" } }, as: :json
-      expect(response).to have_http_status(:unauthorized)
+      response(200, 'successful', response: true) do
+        let(:login_params) { { user: { email: user.email, password: password } } }
+
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["message"]).to eq("Logged in successfully")
+          expect(json["token"]).to be_present
+          expect(response.headers["Authorization"]).to be_present
+        end
+      end
+
+      response(401, 'unauthorized', response: true) do
+        let(:login_params) { { user: { email: user.email, password: "wrongpassword" } } }
+        run_test!
+      end
     end
   end
 
-  describe "DELETE /api/v1/auth/logout" do
-    it "logs out successfully with a valid JWT token" do
-      # First, login to get the token
-      post "/api/v1/auth/login", params: { user: { email: user.email, password: password } }, as: :json
-      token = response.headers["Authorization"]
+  path '/api/v1/auth/logout' do
+    delete('Logout to revoke JWT Token') do
+      tags 'Authentication'
+      security [ Bearer: [] ]
+      parameter name: :Authorization, in: :header, type: :string
+      produces 'application/json'
 
-      # Now, logout using that token
-      delete "/api/v1/auth/logout", headers: { "Authorization" => token }, as: :json
+      response(200, 'successful', response: true) do
+        before do
+          post "/api/v1/auth/login", params: { user: { email: user.email, password: password } }, as: :json
+          @token = response.headers["Authorization"]
+        end
+        let(:Authorization) { @token }
 
-      puts response.body if response.status == 500
-      expect(response).to have_http_status(:ok)
-      expect(JSON.parse(response.body)["message"]).to eq("Logged out successfully")
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to eq("Logged out successfully")
+        end
+      end
+
+      response(401, 'unauthorized', response: true) do
+        context 'when JWT token is missing or invalid' do
+          let(:Authorization) { '' }
+          run_test! do |response|
+            expect(JSON.parse(response.body)["message"]).to eq("JWT not found or expired")
+          end
+        end
+      end
     end
+  end
 
-    it "returns 401 Unauthorized if the JWT token is missing or invalid" do
-      delete "/api/v1/auth/logout", as: :json
-
-      expect(response).to have_http_status(:unauthorized)
-      expect(JSON.parse(response.body)["message"]).to eq("JWT not found or expired")
-    end
-
+  describe "Integration: Token Revocation" do
     it "adds the JWT token to the Denylist, preventing future authenticated requests" do
       # 1. Login to get the token
       post "/api/v1/auth/login", params: { user: { email: user.email, password: password } }, as: :json

@@ -1,0 +1,851 @@
+---
+openapi: 3.0.1
+info:
+  title: API V1
+  version: v1
+paths:
+  "/api/v1/bookings":
+    post:
+      summary: Create Resource Booking
+      tags:
+      - Bookings
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              example:
+                id: 2671
+                resource_name: Room 1
+                user_name: Test User
+                start_time: '2026-03-06T10:00:00.000+05:30'
+                end_time: '2026-03-06T12:00:00.000+05:30'
+                purpose: Team Sync
+                status: Pending
+        '401':
+          description: 'unauthorized: admin block'
+          content:
+            application/json:
+              example:
+                error: ADMIN's cannot perform this action.
+                code: UNAUTHORIZED
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resource_id:
+                  type: string
+                  format: uuid
+                start_time:
+                  type: string
+                  format: date-time
+                end_time:
+                  type: string
+                  format: date-time
+                purpose:
+                  type: string
+                  example: Team Sync
+              required:
+              - resource_id
+              - start_time
+              - end_time
+              - purpose
+  "/api/v1/bookings/active":
+    get:
+      summary: List Active Bookings for User
+      tags:
+      - Bookings
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 2672
+                  resource_name: Room 4
+                  user_name: Test User
+                  start_time: '2026-03-06T10:00:00.000+05:30'
+                  end_time: '2026-03-06T11:00:00.000+05:30'
+                  purpose: Standard meeting
+                  status: Approved
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  total_pages: 1
+  "/api/v1/bookings/{id}/cancel":
+    patch:
+      summary: Cancel Booking
+      tags:
+      - Bookings
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Booking cancelled successfully
+        '401':
+          description: 'unauthorized: different user'
+          content:
+            application/json:
+              example:
+                error: You can only cancel your own bookings.
+                code: UNAUTHORIZED
+  "/api/v1/bookings/history":
+    get:
+      summary: List Historical Bookings for User
+      tags:
+      - Bookings
+      security:
+      - Bearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        description: Filter by Status (e.g. Utilized)
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 59
+                  resource_name: MacBook Pro
+                  user_name: John Doe
+                  start_time: '2026-03-03T12:25:52.889+05:30'
+                  end_time: '2026-03-04T12:25:52.889+05:30'
+                  purpose: Project work
+                  status: Utilized
+                  checked_in_at:
+                  rejection_reason: Owner cancelled
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  total_pages: 1
+  "/api/v1/admin/bookings/active":
+    get:
+      summary: List All Active Bookings for Admin
+      tags:
+      - 'Admin: Bookings'
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 2675
+                  resource_name: Room 9
+                  user_name: Test User
+                  start_time: '2026-03-06T10:00:00.000+05:30'
+                  end_time: '2026-03-06T11:00:00.000+05:30'
+                  purpose: Standard meeting
+                  status: Approved
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  total_pages: 1
+        '401':
+          description: 'unauthorized: normal user'
+          content:
+            application/json:
+              example:
+                error: You must be an ADMIN to perform this action.
+                code: UNAUTHORIZED
+  "/api/v1/admin/bookings/history":
+    get:
+      summary: List All Historical Bookings for Admin
+      tags:
+      - 'Admin: Bookings'
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 391
+                  resource_name: MacBook Pro
+                  user_name: John Doe
+                  start_time: '2026-03-02T12:25:52.918+05:30'
+                  end_time: '2026-03-03T12:25:52.918+05:30'
+                  purpose: Project work
+                  status: Cancelled
+                  checked_in_at:
+                  rejection_reason: Owner cancelled
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  total_pages: 1
+        '401':
+          description: 'unauthorized: normal user'
+          content:
+            application/json:
+              example:
+                error: You must be an ADMIN to perform this action.
+                code: UNAUTHORIZED
+  "/api/v1/admin/bookings/{id}/status":
+    patch:
+      summary: Update Booking Status
+      tags:
+      - 'Admin: Bookings'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'successful: rejected'
+          content:
+            application/json:
+              example:
+                message: Booking status updated successfully
+        '400':
+          description: 'bad request: missing reason'
+          content:
+            application/json:
+              example:
+                error: Rejection reason is required.
+                code: BAD_REQUEST
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  example: Approved
+                rejection_reason:
+                  type: string
+                  example: Not needed
+              required:
+              - status
+  "/api/v1/admin/bookings/{id}/checkin":
+    patch:
+      summary: Check-in User to Booking
+      tags:
+      - 'Admin: Bookings'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                status: utilized
+                message: Booking checked in successfully
+  "/api/v1/resource_types":
+    get:
+      summary: List Resource Types
+      tags:
+      - Resource Types
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 5368
+                  type: Desktop
+                  schema_definition:
+                    gpu: string
+                meta:
+                  current_page: 1
+                  per_page: 20
+                  total_pages: 1
+                  total_count: 1
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              example:
+                error: You need to sign in or sign up before continuing.
+  "/api/v1/resource_types/{id}":
+    get:
+      summary: Show Resource Type
+      tags:
+      - Resource Types
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                id: 5370
+                created_at: '2026-03-05T12:25:52.995+05:30'
+                schema_definition:
+                  gpu: string
+                type: Desktop
+                updated_at: '2026-03-05T12:25:52.995+05:30'
+  "/api/v1/admin/resource_types":
+    post:
+      summary: Create Resource Type
+      tags:
+      - 'Admin: Resource Types'
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              example:
+                id: 5372
+                created_at: '2026-03-05T12:25:53.006+05:30'
+                schema_definition:
+                  wireless: string
+                  range_meters: number
+                type: Microphone
+                updated_at: '2026-03-05T12:25:53.006+05:30'
+        '401':
+          description: 'unauthorized: normal user'
+          content:
+            application/json:
+              example:
+                error: You must be an ADMIN to perform this action.
+                code: UNAUTHORIZED
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  example: Microphone
+                schema_definition:
+                  type: object
+                  example:
+                    wireless: string
+              required:
+              - type
+              - schema_definition
+  "/api/v1/admin/resource_types/{id}":
+    delete:
+      summary: Delete Resource Type
+      tags:
+      - 'Admin: Resource Types'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Resource type deleted successfully
+  "/api/v1/resources":
+    get:
+      summary: List Resources
+      tags:
+      - Resources
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 5048
+                  name: Dell XPS
+                  resource_type_id: 5375
+                  location: Building A, Floor 15
+                meta:
+                  current_page: 1
+                  per_page: 20
+                  total_pages: 1
+                  total_count: 1
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              example:
+                error: You need to sign in or sign up before continuing.
+  "/api/v1/resources/{id}":
+    get:
+      summary: Show Resource
+      tags:
+      - Resources
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                id: 5050
+                created_at: '2026-03-05T12:25:53.049+05:30'
+                description: A standard room
+                is_active: true
+                location: Building A, Floor 17
+                name: Dell XPS
+                properties:
+                  ram: 16
+                requires_approval: false
+                resource_type_id: 5377
+                updated_at: '2026-03-05T12:25:53.049+05:30'
+        '404':
+          description: not found
+          content:
+            application/json:
+              example:
+                error: Resource Not Found
+                code: NOT_FOUND
+  "/api/v1/admin/resources":
+    post:
+      summary: Create Resource
+      tags:
+      - 'Admin: Resources'
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              example:
+                message: Resource created successfully
+                resource:
+                  id: 5053
+                  created_at: '2026-03-05T12:25:53.074+05:30'
+                  description: M3 Max Chip
+                  is_active: true
+                  location: Building A
+                  name: MacBook Pro
+                  properties:
+                    ram: 32
+                  requires_approval: false
+                  resource_type_id: 5379
+                  updated_at: '2026-03-05T12:25:53.074+05:30'
+        '400':
+          description: 'bad request: missing parameter'
+          content:
+            application/json:
+              example:
+                error: 'param is missing or the value is empty or invalid: location'
+                code: PARAMETER_MISSING
+        '401':
+          description: 'unauthorized: normal user'
+          content:
+            application/json:
+              example:
+                error: You must be an ADMIN to perform this action.
+                code: UNAUTHORIZED
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: MacBook Pro
+                resource_type_id:
+                  type: string
+                  format: uuid
+                location:
+                  type: string
+                  example: Building A
+                description:
+                  type: string
+                  example: M3 Max Chip
+                properties:
+                  type: object
+                  example:
+                    ram: 32
+              required:
+              - name
+              - resource_type_id
+              - location
+              - properties
+  "/api/v1/admin/resources/{id}":
+    put:
+      summary: Update Resource
+      tags:
+      - 'Admin: Resources'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Resource updated successfully
+                resource: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                resource_type_id:
+                  type: string
+                  format: uuid
+                location:
+                  type: string
+                description:
+                  type: string
+                properties:
+                  type: object
+    delete:
+      summary: Delete Resource
+      tags:
+      - 'Admin: Resources'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Resource deleted successfully
+  "/api/v1/auth/login":
+    post:
+      summary: Login and receive JWT Token
+      tags:
+      - Authentication
+      parameters: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Logged in successfully
+                token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhOTFmMzY4NC1iYjQyLTRlMmMtYWNjNy01OWI0YjgyZmM4NWIiLCJzY3AiOiJ1c2VyIiwiYXVkIjpudWxsLCJpYXQiOjE3NzI2OTM3NTMsImV4cCI6MTc3Mjc4MDE1MywianRpIjoiNzE4YzFhMWYtODgzYS00ZTViLTk2YjctNTQwNWUwM2Q2MDlhIn0.UtqV1ukQMa0e3gFBf_so_odbj1ber2X0EbPNwmrPnJI
+                user:
+                  id: a91f3684-bb42-4e2c-acc7-59b4b82fc85b
+                  created_at: '2026-03-05T12:25:53.170+05:30'
+                  email: user23@example.com
+                  employee_id: EMP36
+                  name: Test User
+                  role: USER
+                  updated_at: '2026-03-05T12:25:53.170+05:30'
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              example:
+                error: Invalid email or password.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                      example: user@example.com
+                    password:
+                      type: string
+                      example: password123
+                  required:
+                  - email
+                  - password
+  "/api/v1/auth/logout":
+    delete:
+      summary: Logout to revoke JWT Token
+      tags:
+      - Authentication
+      security:
+      - Bearer: []
+      parameters:
+      - name: Authorization
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Logged out successfully
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              example:
+                message: JWT not found or expired
+  "/api/v1/user":
+    get:
+      summary: Get Current User Profile
+      tags:
+      - User Profile
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                id: 8e201c69-ed1e-4531-adb2-adf4f6322bd6
+                created_at: '2026-03-05T12:25:53.220+05:30'
+                email: user27@example.com
+                employee_id: EMP40
+                name: Test User
+                role: USER
+                updated_at: '2026-03-05T12:25:53.220+05:30'
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              example:
+                error: You need to sign in or sign up before continuing.
+  "/api/v1/user/password":
+    patch:
+      summary: Update Password
+      tags:
+      - User Profile
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: Password updated successfully
+        '400':
+          description: 'bad request: missing parameters'
+          content:
+            application/json:
+              example:
+                error: 'param is missing or the value is empty or invalid: new_password'
+                code: PARAMETER_MISSING
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                old_password:
+                  type: string
+                  example: password123
+                new_password:
+                  type: string
+                  example: new_secure_password
+                new_password_confirmation:
+                  type: string
+                  example: new_secure_password
+              required:
+              - old_password
+              - new_password
+              - new_password_confirmation
+  "/api/v1/admin/users":
+    get:
+      summary: List All Users
+      tags:
+      - 'Admin: Users'
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                data:
+                - id: 9cb313f5-cd5d-488a-bd38-ca632438a803
+                  name: Test Admin
+                  email: admin14@example.com
+                  role: ADMIN
+                  employee_id: EMP43
+                - id: 7a358d03-e400-43f4-80c2-cc09fd1a5506
+                  name: Test User
+                  email: user30@example.com
+                  role: USER
+                  employee_id: EMP44
+                meta:
+                  current_page: 1
+                  per_page: 20
+                  total_pages: 1
+                  total_count: 2
+    post:
+      summary: Create User
+      tags:
+      - 'Admin: Users'
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              example:
+                id: d8a61840-a560-485f-b0e8-4d230b89be00
+                created_at: '2026-03-05T12:25:53.252+05:30'
+                email: john@example.com
+                employee_id: EMP987
+                name: New John
+                role: USER
+                updated_at: '2026-03-05T12:25:53.252+05:30'
+        '400':
+          description: 'bad request: missing parameter'
+          content:
+            application/json:
+              example:
+                error: 'param is missing or the value is empty or invalid: employee_id'
+                code: PARAMETER_MISSING
+        '401':
+          description: 'unauthorized: normal user'
+          content:
+            application/json:
+              example:
+                error: You must be an ADMIN to perform this action.
+                code: UNAUTHORIZED
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: New John
+                employee_id:
+                  type: string
+                  example: EMP987
+                role:
+                  type: string
+                  example: USER
+                email:
+                  type: string
+                  example: john@example.com
+                password:
+                  type: string
+                  example: password123
+              required:
+              - name
+              - employee_id
+              - role
+              - email
+              - password
+  "/api/v1/admin/users/{id}":
+    delete:
+      summary: Delete User
+      tags:
+      - 'Admin: Users'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        description: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: successful
+          content:
+            application/json:
+              example:
+                message: User deleted successfully
+servers:
+- url: http://localhost:3000
+  description: Local development server
+components:
+  securitySchemes:
+    Bearer:
+      type: apiKey
+      name: Authorization
+      in: header
+      description: 'Provide Token as: Bearer <token>'

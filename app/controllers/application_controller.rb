@@ -1,6 +1,7 @@
 require "pagy"
 
 class ApplicationController < ActionController::Base
+  before_action :set_cors_headers
   include Pagy::Method
   protect_from_forgery with: :null_session
 
@@ -57,5 +58,13 @@ class ApplicationController < ActionController::Base
     if current_user&.admin?
       raise ApiErrors::UnauthorizedError.new("ADMIN's cannot perform this action.")
     end
+  end
+
+  private
+
+  def set_cors_headers
+    response.set_header("Access-Control-Allow-Origin", "*")
+    response.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD")
+    response.set_header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization")
   end
 end

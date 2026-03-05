@@ -50,6 +50,8 @@ module Api
           permitted[:schema_definition] = params[:schema_definition].permit!.to_h
         end
 
+        params.require(:schema_definition).permit(:os)
+
         permitted
       end
     end

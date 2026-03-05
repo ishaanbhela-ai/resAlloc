@@ -1,7 +1,9 @@
 Rails.application.routes.draw do
+  mount Rswag::Ui::Engine => "/api-docs"
+  mount Rswag::Api::Engine => "/api-docs"
   devise_for :users, skip: [ :sessions, :registrations, :passwords ]
 
-  # 🩺 Health Check (No Auth)
+  # Health Check (No Auth)
   resource :health, controller: "rails/health", only: [ :show ], as: :rails_health_check
 
   namespace :api do

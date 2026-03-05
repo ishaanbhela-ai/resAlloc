@@ -73,3 +73,7 @@ gem "rspec-rails", "~> 8.0", groups: [ :development, :test ]
 gem "factory_bot_rails", "~> 6.5", groups: [ :development, :test ]
 gem "shoulda-matchers", "~> 7.0", groups: [ :development, :test ]
 gem "simplecov", "~> 0.22.0", group: :test
+
+gem "rswag-api"
+gem "rswag-ui"
+gem "rswag-specs", groups: [ :development, :test ]

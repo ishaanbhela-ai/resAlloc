@@ -1,133 +1,181 @@
-require 'rails_helper'
+require 'swagger_helper'
 
 RSpec.describe "Api::V1::Users", type: :request do
   let(:user) { create(:user) }
   let(:admin) { create(:user, :admin) }
 
-  describe "GET /api/v1/user" do
-    context "when unauthenticated" do
-      it "returns 401 Unauthorized" do
-        get "/api/v1/user", as: :json
-        expect(response).to have_http_status(:unauthorized)
-      end
-    end
+  path '/api/v1/user' do
+    get('Get Current User Profile') do
+      tags 'User Profile'
+      security [ Bearer: [] ]
+      produces 'application/json'
 
-    context "when authenticated" do
-      before { sign_in user }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
 
-      it "returns 200 OK and the current user's profile" do
-        get "/api/v1/user", as: :json
-
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-        expect(json["id"]).to eq(user.id)
-        expect(json["email"]).to eq(user.email)
-        expect(json["employee_id"]).to eq(user.employee_id)
-        # encrypted_password should ideally not be exposed, but we test what the serialization outputs
-        expect(json).not_to have_key("encrypted_password") if !json.key?("encrypted_password")
-      end
-    end
-  end
-
-  describe "PATCH /api/v1/user/password" do
-    context "when authenticated" do
-      before { sign_in user }
-
-      it "successfully updates the password and returns 200 OK" do
-        patch "/api/v1/user/password", params: {
-          old_password: "password123",
-          new_password: "new_secure_password",
-          new_password_confirmation: "new_secure_password"
-        }, as: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["message"]).to match(/updated successfully/)
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["id"]).to eq(user.id)
+          expect(json["email"]).to eq(user.email)
+          expect(json["employee_id"]).to eq(user.employee_id)
+          expect(json).not_to have_key("encrypted_password") if !json.key?("encrypted_password")
+        end
       end
 
-      it "returns 400 Bad Request if missing required parameters" do
-        patch "/api/v1/user/password", params: {
-          old_password: "password123"
-        }, as: :json
-
-        # In Rails 8, ActionController::ParameterMissing returns 400 Bad Request by default when rescued
-        expect(response).to have_http_status(:bad_request) or expect(response).to have_http_status(:internal_server_error)
-        # We also have our custom error handler, we expect BadRequest
+      response(401, 'unauthorized', response: true) do
+        let(:Authorization) { '' }
+        run_test!
       end
     end
   end
 
-  describe "POST /api/v1/admin/users" do
-    let(:valid_payload) do
-      {
-        name: "New John",
-        employee_id: "EMP987",
-        role: "USER",
-        email: "john@example.com",
-        password: "password123"
+  path '/api/v1/user/password' do
+    patch('Update Password') do
+      tags 'User Profile'
+      security [ Bearer: [] ]
+      consumes 'application/json'
+      produces 'application/json'
+
+      parameter name: :password_params, in: :body, schema: {
+        type: :object,
+        properties: {
+          old_password: { type: :string, example: 'password123' },
+          new_password: { type: :string, example: 'new_secure_password' },
+          new_password_confirmation: { type: :string, example: 'new_secure_password' }
+        },
+        required: [ 'old_password', 'new_password', 'new_password_confirmation' ]
       }
-    end
 
-    context "when authenticated as a normal user" do
-      before { sign_in user }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+        let(:password_params) do
+          {
+            old_password: "password123", # Uses the default factory_bot password
+            new_password: "new_secure_password",
+            new_password_confirmation: "new_secure_password"
+          }
+        end
 
-      it "returns 401 Unauthorized" do
-        post "/api/v1/admin/users", params: valid_payload, as: :json
-        expect(response).to have_http_status(:unauthorized)
-        expect(JSON.parse(response.body)["error"]).to match(/must be an ADMIN/)
-      end
-    end
-
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
-
-      it "creates the user and returns 201 Created" do
-        post "/api/v1/admin/users", params: valid_payload, as: :json
-        expect(response).to have_http_status(:created)
-        expect(JSON.parse(response.body)["email"]).to eq("john@example.com")
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to match(/updated successfully/)
+        end
       end
 
-      it "returns 400 Bad Request if a required parameter is missing" do
-        invalid_payload = valid_payload.except(:employee_id)
-        post "/api/v1/admin/users", params: invalid_payload, as: :json
+      response(400, 'bad request: missing parameters', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+        let(:password_params) do
+          { old_password: "password123" }
+        end
 
-        # ActionController::ParameterMissing
-        expect(response).to have_http_status(:bad_request)
-        expect(JSON.parse(response.body)["error"]).to match(/param is missing/)
+        run_test!
       end
     end
   end
 
-  describe "GET /api/v1/admin/users" do
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
+  path '/api/v1/admin/users' do
+    get('List All Users') do
+      tags 'Admin: Users'
+      security [ Bearer: [] ]
+      produces 'application/json'
 
-      it "returns 200 OK and paginated users" do
-        # Create an extra user so we have 2 total
-        create(:user)
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          create(:user)
+        end
 
-        get "/api/v1/admin/users", as: :json
+        run_test! do |response|
+          json = JSON.parse(response.body)
+          expect(json["data"]).to be_an(Array)
+          expect(json["meta"]).to include("current_page", "per_page", "total_pages", "total_count")
+          expect(json["meta"]["total_count"]).to be >= 2
+        end
+      end
+    end
 
-        expect(response).to have_http_status(:ok)
-        json = JSON.parse(response.body)
-        expect(json["data"]).to be_an(Array)
-        expect(json["meta"]).to include("current_page", "per_page", "total_pages", "total_count")
-        expect(json["meta"]["total_count"]).to be >= 2
+    post('Create User') do
+      tags 'Admin: Users'
+      security [ Bearer: [] ]
+      consumes 'application/json'
+      produces 'application/json'
+
+      parameter name: :user_params, in: :body, schema: {
+        type: :object,
+        properties: {
+          name: { type: :string, example: 'New John' },
+          employee_id: { type: :string, example: 'EMP987' },
+          role: { type: :string, example: 'USER' },
+          email: { type: :string, example: 'john@example.com' },
+          password: { type: :string, example: 'password123' }
+        },
+        required: [ 'name', 'employee_id', 'role', 'email', 'password' ]
+      }
+
+      let(:valid_payload) do
+        {
+          name: "New John",
+          employee_id: "EMP987",
+          role: "USER",
+          email: "john@example.com",
+          password: "password123"
+        }
+      end
+
+      response(201, 'created', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in admin }
+        let(:user_params) { valid_payload }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["email"]).to eq("john@example.com")
+        end
+      end
+
+      response(400, 'bad request: missing parameter', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in admin }
+        let(:user_params) { valid_payload.except(:employee_id) }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)["error"]).to match(/param is missing/)
+        end
+      end
+
+      response(401, 'unauthorized: normal user', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before { sign_in user }
+        let(:user_params) { valid_payload }
+
+        run_test! do |response|
+           expect(JSON.parse(response.body)["error"]).to match(/must be an ADMIN/)
+        end
       end
     end
   end
 
-  describe "DELETE /api/v1/admin/users/:id" do
-    let!(:target_user) { create(:user) }
+  path '/api/v1/admin/users/{id}' do
+    delete('Delete User') do
+      tags 'Admin: Users'
+      security [ Bearer: [] ]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string, description: 'id'
 
-    context "when authenticated as an ADMIN" do
-      before { sign_in admin }
+      response(200, 'successful', response: true) do
+        let(:Authorization) { 'Bearer mock' }
+        before do
+          sign_in admin
+          @target_user = create(:user)
+        end
+        let(:id) { @target_user.id }
 
-      it "deletes the user and returns 200 OK" do
-        delete "/api/v1/admin/users/#{target_user.id}", as: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)["message"]).to match(/deleted successfully/)
-        expect(User.exists?(target_user.id)).to be false
+        run_test! do |response|
+          expect(JSON.parse(response.body)["message"]).to match(/deleted successfully/)
+          expect(User.exists?(@target_user.id)).to be false
+        end
       end
     end
   end
